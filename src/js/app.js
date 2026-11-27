@@ -7,6 +7,7 @@
     saveApiConfig,
     savePrefs,
   } = globalThis.Furigana.config;
+  const { createStorageClient } = globalThis.Furigana.storage;
   const { fetchModels, annotateLyrics } = globalThis.Furigana.api;
   const { renderLyricsHtml, rubyHtmlToBracketText } = globalThis.Furigana.ruby;
   const { exportRubyPng } = globalThis.Furigana.exporter;
@@ -16,6 +17,15 @@
 
   const els = {
     themeBtns: document.querySelectorAll('[data-theme-pick]'),
+    btnLibrary: $('btn-library'),
+    libraryCount: $('library-count'),
+    libraryBackdrop: $('library-backdrop'),
+    libraryDrawer: $('library-drawer'),
+    storageModeBadge: $('storage-mode-badge'),
+    btnNewSong: $('btn-new-song'),
+    btnCloseLibrary: $('btn-close-library'),
+    librarySearch: $('library-search'),
+    libraryList: $('library-list'),
     btnTypography: $('btn-typography'),
     typographyBar: $('typography-bar'),
     optFontSize: $('opt-font-size'),
@@ -45,6 +55,7 @@
     btnCollapseInput: $('btn-collapse-input'),
     btnExpandInput: $('btn-expand-input'),
 
+    songTitle: $('song-title'),
     lyricsInput: $('lyrics-input'),
     charCount: $('char-count'),
     btnSample: $('btn-sample'),
@@ -56,6 +67,7 @@
 
     optShowRuby: $('opt-show-ruby'),
     optShowTranslation: $('opt-show-translation'),
+    btnSaveSong: $('btn-save-song'),
     btnCopyText: $('btn-copy-text'),
     btnCopyHtml: $('btn-copy-html'),
     btnExportPng: $('btn-export-png'),
@@ -63,9 +75,12 @@
     toast: $('toast'),
   };
 
+  const storage = createStorageClient();
   let apiConfig = loadApiConfig();
   let prefs = loadPrefs();
   let modalModels = [...apiConfig.models];
+  let currentSongId = null;
+  let savedSongs = [];
   let currentHtml = '';
   let activeController = null;
   let modelFetchController = null;
@@ -101,9 +116,216 @@
   }
 
   function setOutputActionsEnabled(enabled) {
+    els.btnSaveSong.disabled = !enabled;
     els.btnCopyText.disabled = !enabled;
     els.btnCopyHtml.disabled = !enabled;
     els.btnExportPng.disabled = !enabled;
+  }
+
+  function formatShortDate(iso) {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  function setLibraryOpen(open) {
+    els.libraryDrawer.hidden = !open;
+    els.libraryBackdrop.hidden = !open;
+    els.btnLibrary.setAttribute('aria-expanded', String(open));
+    if (open) {
+      refreshLibrary();
+      els.librarySearch.focus();
+    }
+  }
+
+  function renderLibraryList() {
+    const query = els.librarySearch.value.trim().toLowerCase();
+    const filtered = query
+      ? savedSongs.filter((item) => String(item.title || '').toLowerCase().includes(query))
+      : savedSongs;
+
+    els.libraryCount.textContent = String(savedSongs.length);
+    els.libraryCount.hidden = savedSongs.length === 0;
+    els.libraryList.innerHTML = '';
+
+    if (filtered.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'library-empty';
+      empty.textContent =
+        savedSongs.length === 0
+          ? '还没有保存的歌词。完成一次假名标注后会自动保存到本地。'
+          : '没有找到匹配的歌词。';
+      els.libraryList.appendChild(empty);
+      return;
+    }
+
+    for (const item of filtered) {
+      const row = document.createElement('div');
+      row.className = 'library-item' + (item.id === currentSongId ? ' is-active' : '');
+      row.setAttribute('role', 'listitem');
+
+      const main = document.createElement('button');
+      main.type = 'button';
+      main.className = 'library-item-main';
+      main.style.border = 'none';
+      main.style.background = 'transparent';
+      main.style.cursor = 'pointer';
+      main.style.padding = '0';
+
+      const title = document.createElement('div');
+      title.className = 'library-item-title';
+      title.textContent = item.title || '未命名歌词';
+
+      const meta = document.createElement('div');
+      meta.className = 'library-item-meta';
+      const parts = [];
+      if (item.lineCount) parts.push(`${item.lineCount} 行`);
+      if (item.hasTranslation) parts.push('含译文');
+      const timeStr = formatShortDate(item.updatedAt);
+      if (timeStr) parts.push(timeStr);
+      meta.textContent = parts.join(' · ');
+
+      main.appendChild(title);
+      main.appendChild(meta);
+      main.addEventListener('click', () => loadSavedSong(item.id));
+
+      const actions = document.createElement('div');
+      actions.className = 'library-item-actions';
+
+      const btnRename = document.createElement('button');
+      btnRename.type = 'button';
+      btnRename.className = 'text-btn';
+      btnRename.textContent = '改名';
+      btnRename.addEventListener('click', (e) => {
+        e.stopPropagation();
+        handleRenameSong(item);
+      });
+
+      const btnDelete = document.createElement('button');
+      btnDelete.type = 'button';
+      btnDelete.className = 'text-btn danger';
+      btnDelete.textContent = '删除';
+      btnDelete.addEventListener('click', (e) => {
+        e.stopPropagation();
+        handleDeleteSong(item);
+      });
+
+      actions.appendChild(btnRename);
+      actions.appendChild(btnDelete);
+      row.appendChild(main);
+      row.appendChild(actions);
+      els.libraryList.appendChild(row);
+    }
+  }
+
+  async function refreshLibrary() {
+    try {
+      savedSongs = await storage.listSongs();
+      renderLibraryList();
+    } catch {
+      // Keep UI usable even if listing fails
+    }
+  }
+
+  async function saveCurrentSong({ silent = false } = {}) {
+    if (!currentHtml.trim()) return null;
+    try {
+      const saved = await storage.saveSong({
+        id: currentSongId,
+        title: els.songTitle.value.trim(),
+        lyrics: els.lyricsInput.value,
+        html: currentHtml,
+        enableTranslation: Boolean(prefs.enableTranslation),
+        translationStyle: prefs.translationStyle || 'natural',
+      });
+      currentSongId = saved.id;
+      els.songTitle.value = saved.title || '';
+      await refreshLibrary();
+      if (!silent) {
+        showToast(`已保存「${saved.title}」`);
+      }
+      return saved;
+    } catch (err) {
+      if (!silent) setStatus(err.message || '保存失败', 'error');
+      return null;
+    }
+  }
+
+  async function loadSavedSong(id) {
+    try {
+      const song = await storage.getSong(id);
+      if (!song) {
+        showToast('该歌词文件已不存在');
+        await refreshLibrary();
+        return;
+      }
+      currentSongId = song.id;
+      els.songTitle.value = song.title || '';
+      els.lyricsInput.value = song.lyrics || '';
+      updateCharCount();
+      if (song.html && song.html.trim()) {
+        renderRubyOutput(song.html);
+      } else {
+        renderEmptyOutput();
+      }
+      setStatus(`已加载「${song.title}」`, 'ok');
+      renderLibraryList();
+      setLibraryOpen(false);
+    } catch (err) {
+      setStatus(err.message || '加载歌词失败', 'error');
+    }
+  }
+
+  async function handleRenameSong(item) {
+    const nextTitle = window.prompt('输入新歌名', item.title || '');
+    if (nextTitle === null) return;
+    const trimmed = nextTitle.trim();
+    if (!trimmed || trimmed === item.title) return;
+    try {
+      const full = await storage.getSong(item.id);
+      if (!full) return;
+      const saved = await storage.saveSong({ ...full, title: trimmed });
+      if (currentSongId === saved.id) {
+        els.songTitle.value = saved.title;
+      }
+      await refreshLibrary();
+      showToast(`已重命名为「${saved.title}」`);
+    } catch (err) {
+      setStatus(err.message || '重命名失败', 'error');
+    }
+  }
+
+  async function handleDeleteSong(item) {
+    try {
+      await storage.deleteSong(item.id);
+      if (currentSongId === item.id) {
+        currentSongId = null;
+      }
+      await refreshLibrary();
+      showToast(`已删除「${item.title}」`);
+    } catch (err) {
+      setStatus(err.message || '删除失败', 'error');
+    }
+  }
+
+  function startNewSong() {
+    currentSongId = null;
+    els.songTitle.value = '';
+    els.lyricsInput.value = '';
+    updateCharCount();
+    renderEmptyOutput();
+    setStatus('就绪');
+    renderLibraryList();
+    setLibraryOpen(false);
+    els.lyricsInput.focus();
+  }
+
+  async function initLibrary() {
+    const mode = await storage.detectMode();
+    els.storageModeBadge.textContent = mode === 'file' ? '本地文件' : '浏览器缓存';
+    await refreshLibrary();
   }
 
   function renderEmptyOutput() {
@@ -301,7 +523,8 @@
         },
       });
       renderRubyOutput(finalHtml);
-      setStatus('标注完成', 'ok');
+      const saved = await saveCurrentSong({ silent: true });
+      setStatus(saved ? `标注完成 · 已保存「${saved.title}」` : '标注完成', 'ok');
     } catch (err) {
       if (err.name === 'AbortError') {
         setStatus('已停止生成');
@@ -322,6 +545,13 @@
         applyPrefs();
       });
     });
+
+    els.btnLibrary.addEventListener('click', () => setLibraryOpen(els.libraryDrawer.hidden));
+    els.btnCloseLibrary.addEventListener('click', () => setLibraryOpen(false));
+    els.libraryBackdrop.addEventListener('click', () => setLibraryOpen(false));
+    els.btnNewSong.addEventListener('click', startNewSong);
+    els.librarySearch.addEventListener('input', renderLibraryList);
+    els.btnSaveSong.addEventListener('click', () => saveCurrentSong());
 
     els.btnTypography.addEventListener('click', () => {
       const isHidden = els.typographyBar.hidden;
@@ -419,15 +649,20 @@
     });
 
     els.btnSample.addEventListener('click', () => {
+      currentSongId = null;
+      els.songTitle.value = '';
       els.lyricsInput.value = SAMPLE_LYRICS;
       updateCharCount();
       els.lyricsInput.focus();
     });
 
     els.btnClear.addEventListener('click', () => {
+      currentSongId = null;
+      els.songTitle.value = '';
       els.lyricsInput.value = '';
       updateCharCount();
       renderEmptyOutput();
+      renderLibraryList();
       setStatus('就绪');
       els.lyricsInput.focus();
     });
@@ -444,6 +679,11 @@
       if ((e.metaKey || e.ctrlKey) && e.key === '\\') {
         e.preventDefault();
         setInputCollapsed(!prefs.inputCollapsed);
+      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'b') {
+        e.preventDefault();
+        setLibraryOpen(els.libraryDrawer.hidden);
+      } else if (e.key === 'Escape' && !els.libraryDrawer.hidden) {
+        setLibraryOpen(false);
       }
     });
 
@@ -502,4 +742,5 @@
   els.lyricsInput.value = SAMPLE_LYRICS;
   updateCharCount();
   bindEvents();
+  initLibrary();
 })();

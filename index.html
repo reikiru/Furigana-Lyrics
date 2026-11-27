@@ -23,6 +23,10 @@
         <button type="button" class="chip-btn" data-theme-pick="paper">素白</button>
         <button type="button" class="chip-btn" data-theme-pick="ink">墨夜</button>
       </div>
+      <button type="button" class="icon-btn" id="btn-library" aria-expanded="false" aria-controls="library-drawer" title="打开已存歌词曲库 (⌘B)">
+        曲库
+        <span class="count-badge" id="library-count" hidden>0</span>
+      </button>
       <button type="button" class="icon-btn" id="btn-typography" aria-expanded="false" aria-controls="typography-bar">
         排版
       </button>
@@ -60,7 +64,10 @@
     <!-- Left: Input Panel -->
     <section class="pane pane-input" id="pane-input" aria-label="歌词输入">
       <div class="pane-head">
-        <span class="pane-title">歌词原文</span>
+        <div class="pane-title-group song-title-group">
+          <span class="pane-title">歌词原文</span>
+          <input type="text" id="song-title" class="song-title-input" placeholder="歌名（留空自动取首行）" maxlength="60" aria-label="歌曲标题">
+        </div>
         <div class="pane-tools">
           <span class="meta-count" id="char-count">0 字</span>
           <button type="button" class="text-btn" id="btn-sample">示例</button>
@@ -108,6 +115,7 @@
             <input type="checkbox" id="opt-show-translation" checked>
             <span>显示翻译</span>
           </label>
+          <button type="button" class="text-btn" id="btn-save-song" disabled title="保存到本地曲库">保存</button>
           <button type="button" class="text-btn" id="btn-copy-text" disabled>复制文本</button>
           <button type="button" class="text-btn" id="btn-copy-html" disabled>复制 HTML</button>
           <button type="button" class="text-btn accent" id="btn-export-png" disabled>导出 PNG</button>
@@ -177,9 +185,29 @@
     </form>
   </dialog>
 
+  <!-- Saved Lyrics Library Drawer -->
+  <div class="drawer-backdrop" id="library-backdrop" hidden></div>
+  <aside class="library-drawer" id="library-drawer" aria-label="已存歌词曲库" hidden>
+    <div class="drawer-head">
+      <div class="drawer-title-group">
+        <h2>已存歌词</h2>
+        <span class="storage-pill" id="storage-mode-badge">本地文件</span>
+      </div>
+      <div class="drawer-head-actions">
+        <button type="button" class="text-btn accent" id="btn-new-song">+ 新建</button>
+        <button type="button" class="modal-close" id="btn-close-library" aria-label="关闭曲库">×</button>
+      </div>
+    </div>
+    <div class="drawer-search">
+      <input type="search" id="library-search" placeholder="搜索已存歌名…" autocomplete="off">
+    </div>
+    <div class="library-list" id="library-list" role="list"></div>
+  </aside>
+
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
   <script defer src="./src/js/config.js"></script>
+  <script defer src="./src/js/storage.js"></script>
   <script defer src="./src/js/ruby.js"></script>
   <script defer src="./src/js/api.js"></script>
   <script defer src="./src/js/exporter.js"></script>

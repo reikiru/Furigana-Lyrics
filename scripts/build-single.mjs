@@ -8,6 +8,7 @@ const read = (rel) => readFileSync(resolve(root, rel), 'utf8');
 const css = [read('src/styles/tokens.css'), read('src/styles/main.css')].join('\n\n');
 const js = [
   read('src/js/config.js'),
+  read('src/js/storage.js'),
   read('src/js/ruby.js'),
   read('src/js/api.js'),
   read('src/js/exporter.js'),

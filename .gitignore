@@ -4,8 +4,9 @@
 .LSOverride
 ._*
 
-# Build output
+# Build output & local saved lyrics
 dist/
+data/
 
 # Environment & local secrets
 .env
