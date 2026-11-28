@@ -19,6 +19,29 @@
       .filter((line) => line.trim() !== '').length;
   }
 
+  /**
+   * Determine whether `nextLyrics` is still the same song as `prevLyrics`
+   * (exact match, same opening line, or >=50% shared non-empty lines).
+   */
+  function isSameSongLyrics(prevLyrics, nextLyrics) {
+    const toLines = (text) =>
+      String(text || '')
+        .replace(/\r\n/g, '\n')
+        .split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean);
+    const prevLines = toLines(prevLyrics);
+    const nextLines = toLines(nextLyrics);
+    if (prevLines.length === 0 || nextLines.length === 0) return false;
+    if (prevLines[0] === nextLines[0]) return true;
+    const prevSet = new Set(prevLines);
+    let overlap = 0;
+    for (const line of nextLines) {
+      if (prevSet.has(line)) overlap += 1;
+    }
+    return overlap / Math.min(prevLines.length, nextLines.length) >= 0.5;
+  }
+
   function toSummary(record) {
     return {
       id: record.id,
@@ -173,6 +196,7 @@
   Furigana.storage = {
     deriveSongTitle,
     countLyricLines,
+    isSameSongLyrics,
     createStorageClient,
   };
 })();

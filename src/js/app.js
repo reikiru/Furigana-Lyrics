@@ -7,7 +7,7 @@
     saveApiConfig,
     savePrefs,
   } = globalThis.Furigana.config;
-  const { createStorageClient } = globalThis.Furigana.storage;
+  const { createStorageClient, isSameSongLyrics } = globalThis.Furigana.storage;
   const { fetchModels, annotateLyrics } = globalThis.Furigana.api;
   const { renderLyricsHtml, rubyHtmlToBracketText } = globalThis.Furigana.ruby;
   const { exportRubyPng } = globalThis.Furigana.exporter;
@@ -80,6 +80,8 @@
   let prefs = loadPrefs();
   let modalModels = [...apiConfig.models];
   let currentSongId = null;
+  let currentSongLyrics = '';
+  let currentSongTitle = '';
   let savedSongs = [];
   let currentHtml = '';
   let activeController = null;
@@ -229,8 +231,20 @@
     }
   }
 
+  function detachIfDifferentSong(nextLyrics) {
+    if (!currentSongId) return;
+    if (isSameSongLyrics(currentSongLyrics, nextLyrics)) return;
+    currentSongId = null;
+    if (els.songTitle.value.trim() === currentSongTitle) {
+      els.songTitle.value = '';
+    }
+    currentSongLyrics = '';
+    currentSongTitle = '';
+  }
+
   async function saveCurrentSong({ silent = false } = {}) {
     if (!currentHtml.trim()) return null;
+    detachIfDifferentSong(els.lyricsInput.value);
     try {
       const saved = await storage.saveSong({
         id: currentSongId,
@@ -241,6 +255,8 @@
         translationStyle: prefs.translationStyle || 'natural',
       });
       currentSongId = saved.id;
+      currentSongLyrics = saved.lyrics || '';
+      currentSongTitle = saved.title || '';
       els.songTitle.value = saved.title || '';
       await refreshLibrary();
       if (!silent) {
@@ -262,6 +278,8 @@
         return;
       }
       currentSongId = song.id;
+      currentSongLyrics = song.lyrics || '';
+      currentSongTitle = song.title || '';
       els.songTitle.value = song.title || '';
       els.lyricsInput.value = song.lyrics || '';
       updateCharCount();
@@ -288,6 +306,7 @@
       if (!full) return;
       const saved = await storage.saveSong({ ...full, title: trimmed });
       if (currentSongId === saved.id) {
+        currentSongTitle = saved.title;
         els.songTitle.value = saved.title;
       }
       await refreshLibrary();
@@ -302,6 +321,8 @@
       await storage.deleteSong(item.id);
       if (currentSongId === item.id) {
         currentSongId = null;
+        currentSongLyrics = '';
+        currentSongTitle = '';
       }
       await refreshLibrary();
       showToast(`已删除「${item.title}」`);
@@ -312,6 +333,8 @@
 
   function startNewSong() {
     currentSongId = null;
+    currentSongLyrics = '';
+    currentSongTitle = '';
     els.songTitle.value = '';
     els.lyricsInput.value = '';
     updateCharCount();
@@ -502,6 +525,7 @@
       return;
     }
 
+    detachIfDifferentSong(lyrics);
     activeController = new AbortController();
     els.btnAnnotate.disabled = true;
     els.btnCancel.hidden = false;
@@ -650,6 +674,8 @@
 
     els.btnSample.addEventListener('click', () => {
       currentSongId = null;
+      currentSongLyrics = '';
+      currentSongTitle = '';
       els.songTitle.value = '';
       els.lyricsInput.value = SAMPLE_LYRICS;
       updateCharCount();
@@ -658,6 +684,8 @@
 
     els.btnClear.addEventListener('click', () => {
       currentSongId = null;
+      currentSongLyrics = '';
+      currentSongTitle = '';
       els.songTitle.value = '';
       els.lyricsInput.value = '';
       updateCharCount();

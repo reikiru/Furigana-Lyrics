@@ -704,11 +704,11 @@ textarea {
 .library-drawer {
   position: fixed;
   top: 0;
-  left: 0;
+  right: 0;
   bottom: 0;
   width: min(360px, 90vw);
   background: var(--bg-surface);
-  border-right: 1px solid var(--border);
+  border-left: 1px solid var(--border);
   box-shadow: var(--shadow-modal);
   display: flex;
   flex-direction: column;

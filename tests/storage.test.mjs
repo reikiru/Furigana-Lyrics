@@ -5,6 +5,7 @@ import '../src/js/storage.js';
 const {
   deriveSongTitle,
   countLyricLines,
+  isSameSongLyrics,
   createStorageClient,
 } = globalThis.Furigana.storage;
 
@@ -110,4 +111,15 @@ test('createStorageClient uses file backend API when /api/health reports file st
   const list = await client.listSongs();
   assert.equal(list.length, 1);
   assert.equal(await client.deleteSong('song_1'), true);
+});
+
+test('isSameSongLyrics distinguishes minor edits on same song from pasting a new song', () => {
+  const song1 = '今日まで生きてみました\n僕の影は伸びるばかりですが\n別れは必ず来るけれど';
+  const song1MinorEdit = '今日まで生きてみました\n僕の影は伸びるばかりですが\n別れは必ず来るけれど\nくるけれど';
+  const song2 = '夢を見たんだ\n夜空に浮かぶ星が\n手を伸ばせば届きそうで';
+
+  assert.equal(isSameSongLyrics(song1, song1), true);
+  assert.equal(isSameSongLyrics(song1, song1MinorEdit), true);
+  assert.equal(isSameSongLyrics(song1, song2), false);
+  assert.equal(isSameSongLyrics('', song2), false);
 });
