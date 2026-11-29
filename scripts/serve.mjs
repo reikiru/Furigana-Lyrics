@@ -3,7 +3,11 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createFileStore } from './lyrics-store.mjs';
-import { fetchNeteaseSong } from './lyrics-fetcher.mjs';
+import {
+  fetchNeteaseSong,
+  fetchNeteasePlaylist,
+  fetchNeteaseAlbum,
+} from './lyrics-fetcher.mjs';
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -59,6 +63,21 @@ export function createAppServer({ staticDir, dataDir } = {}) {
         return sendJson(res, 200, data);
       } catch (err) {
         const msg = err.message || '网易云歌词获取失败';
+        const status = msg.includes('无效') ? 400 : msg.includes('未找到') ? 404 : 502;
+        return sendJson(res, status, { error: msg });
+      }
+    }
+
+    const collectionMatch = pathname.match(/^\/api\/import\/netease\/(playlist|album)$/);
+    if (collectionMatch && method === 'GET') {
+      const kind = collectionMatch[1];
+      const id = url.searchParams.get('id') || '';
+      try {
+        const data =
+          kind === 'playlist' ? await fetchNeteasePlaylist(id) : await fetchNeteaseAlbum(id);
+        return sendJson(res, 200, data);
+      } catch (err) {
+        const msg = err.message || '网易云曲目读取失败';
         const status = msg.includes('无效') ? 400 : msg.includes('未找到') ? 404 : 502;
         return sendJson(res, status, { error: msg });
       }

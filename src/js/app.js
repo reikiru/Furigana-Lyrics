@@ -9,6 +9,8 @@
   } = globalThis.Furigana.config;
   const { createStorageClient, isSameSongLyrics } = globalThis.Furigana.storage;
   const { searchLrclib, fetchNeteaseLyrics } = globalThis.Furigana.lyricsImport;
+  const { parseImportInput, pickBestLrclibMatch, fetchCollection } =
+    globalThis.Furigana.lyricsBatch;
   const { fetchModels, annotateLyrics } = globalThis.Furigana.api;
   const { renderLyricsHtml, rubyHtmlToBracketText } = globalThis.Furigana.ruby;
   const { exportRubyPng } = globalThis.Furigana.exporter;
@@ -63,8 +65,17 @@
     importModal: $('import-modal'),
     btnCloseImport: $('btn-close-import'),
     importTabs: document.querySelectorAll('[data-import-tab]'),
+    importPanelBatch: $('import-panel-batch'),
     importPanelLrclib: $('import-panel-lrclib'),
     importPanelNetease: $('import-panel-netease'),
+    importBatchInput: $('import-batch-input'),
+    btnBatchStart: $('btn-batch-start'),
+    btnBatchCancel: $('btn-batch-cancel'),
+    batchStatus: $('batch-status'),
+    batchProgress: $('batch-progress'),
+    batchBarFill: $('batch-bar-fill'),
+    batchCounts: $('batch-counts'),
+    batchFailures: $('batch-failures'),
     lrclibSearchForm: $('lrclib-search-form'),
     importLrclibQuery: $('import-lrclib-query'),
     btnLrclibSearch: $('btn-lrclib-search'),
@@ -101,6 +112,7 @@
   let savedSongs = [];
   let currentHtml = '';
   let activeController = null;
+  let batchController = null;
   let modelFetchController = null;
   let toastTimer = null;
 
@@ -368,15 +380,18 @@
   }
 
   function setImportTab(tabName) {
-    const isLrclib = tabName !== 'netease';
+    const name = ['batch', 'lrclib', 'netease'].includes(tabName) ? tabName : 'batch';
     els.importTabs.forEach((btn) => {
-      const active = btn.dataset.importTab === (isLrclib ? 'lrclib' : 'netease');
+      const active = btn.dataset.importTab === name;
       btn.classList.toggle('is-active', active);
       btn.setAttribute('aria-selected', String(active));
     });
-    els.importPanelLrclib.hidden = !isLrclib;
-    els.importPanelNetease.hidden = isLrclib;
-    if (isLrclib) {
+    els.importPanelBatch.hidden = name !== 'batch';
+    els.importPanelLrclib.hidden = name !== 'lrclib';
+    els.importPanelNetease.hidden = name !== 'netease';
+    if (name === 'batch') {
+      els.importBatchInput.focus();
+    } else if (name === 'lrclib') {
       els.importLrclibQuery.focus();
     } else {
       els.importNeteaseInput.focus();
@@ -488,6 +503,200 @@
     } finally {
       els.btnNeteaseFetch.disabled = false;
       els.btnNeteaseFetch.textContent = '获取';
+    }
+  }
+
+  function renderBatchProgress({ done, total, saved, failures }) {
+    els.batchProgress.hidden = false;
+    const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+    els.batchBarFill.style.width = `${pct}%`;
+    els.batchCounts.textContent = `已处理 ${done}/${total} · 已入库 ${saved} · 失败 ${failures.length}`;
+    els.batchFailures.innerHTML = '';
+    for (const failure of failures.slice(-40)) {
+      const li = document.createElement('li');
+      const name = document.createElement('b');
+      name.textContent = failure.label;
+      li.appendChild(name);
+      li.appendChild(document.createTextNode(` · ${failure.reason}`));
+      els.batchFailures.appendChild(li);
+    }
+  }
+
+  function batchItemLabel(item) {
+    if (item.title && item.artist) return `${item.title} - ${item.artist}`;
+    return item.title || `歌曲 ${item.id}`;
+  }
+
+  async function resolveBatchTrack(item, signal) {
+    if (item.kind === 'netease') {
+      const song = await fetchNeteaseLyrics(item.id, { signal });
+      const displayTitle =
+        song.title && song.artist ? `${song.title} - ${song.artist}` : song.title || batchItemLabel(item);
+      return { title: displayTitle, lyrics: song.lyrics };
+    }
+
+    const query = [item.title, item.artist].filter(Boolean).join(' ').trim();
+    const results = await searchLrclib(query, { signal });
+    const matched = pickBestLrclibMatch(results, { title: item.title, artist: item.artist });
+    if (!matched) {
+      throw new Error(results.length > 0 ? 'LRCLIB 有同名结果但无法确认是哪一首' : 'LRCLIB 未收录');
+    }
+    const displayTitle = matched.artistName
+      ? `${matched.trackName} - ${matched.artistName}`
+      : matched.trackName;
+    return { title: displayTitle, lyrics: matched.lyrics };
+  }
+
+  async function buildBatchQueue(requests, { offline, signal }) {
+    const queue = [];
+    const failures = [];
+    const seen = new Set();
+
+    const add = (item) => {
+      const key = item.kind === 'netease' ? `n:${item.id}` : `l:${item.title}|${item.artist}`.toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      queue.push(item);
+    };
+
+    for (const request of requests) {
+      if (signal.aborted) break;
+      if (request.kind === 'unsupported') {
+        failures.push({ label: request.raw, reason: '无法识别的链接或文本' });
+        continue;
+      }
+      if (request.kind === 'song') {
+        if (offline) {
+          failures.push({ label: `歌曲 ${request.id}`, reason: '需要本地服务（node scripts/serve.mjs）' });
+          continue;
+        }
+        add({ kind: 'netease', id: request.id });
+        continue;
+      }
+      if (request.kind === 'text') {
+        add({ kind: 'lrclib', title: request.title, artist: request.artist });
+        continue;
+      }
+
+      if (offline) {
+        failures.push({
+          label: request.kind === 'playlist' ? `歌单 ${request.id}` : `专辑 ${request.id}`,
+          reason: '需要本地服务（node scripts/serve.mjs）',
+        });
+        continue;
+      }
+
+      setImportHint(
+        els.batchStatus,
+        `正在读取${request.kind === 'album' ? '专辑' : '歌单'} ${request.id} 的曲目…`
+      );
+      try {
+        const collection = await fetchCollection(request, { signal });
+        for (const track of collection.tracks) {
+          add({ kind: 'netease', id: track.id, title: track.title, artist: track.artist });
+        }
+      } catch (err) {
+        failures.push({
+          label: request.kind === 'album' ? `专辑 ${request.id}` : `歌单 ${request.id}`,
+          reason: err.message || '读取失败',
+        });
+      }
+    }
+
+    return { queue, failures };
+  }
+
+  async function runBatchQueue(queue, failures, { signal, total }) {
+    let done = 0;
+    let saved = 0;
+    let cursor = 0;
+    renderBatchProgress({ done, total, saved, failures });
+
+    async function worker() {
+      while (cursor < queue.length) {
+        if (signal.aborted) return;
+        const item = queue[cursor];
+        cursor += 1;
+        try {
+          const { title, lyrics } = await resolveBatchTrack(item, signal);
+          if (signal.aborted) return;
+          await storage.saveSong({ title, lyrics });
+          saved += 1;
+        } catch (err) {
+          if (signal.aborted) return;
+          failures.push({ label: batchItemLabel(item), reason: err.message || '获取失败' });
+        } finally {
+          done += 1;
+          renderBatchProgress({ done, total, saved, failures });
+        }
+      }
+    }
+
+    const concurrency = Math.min(2, queue.length);
+    await Promise.all(Array.from({ length: concurrency }, worker));
+    return { saved };
+  }
+
+  async function handleBatchStart() {
+    if (batchController) return;
+    const raw = els.importBatchInput.value;
+    const requests = parseImportInput(raw);
+    if (requests.length === 0) {
+      setImportHint(els.batchStatus, '没有识别到可导入的内容，请粘贴歌单/专辑/单曲链接或「歌名 - 歌手」', 'error');
+      els.importBatchInput.focus();
+      return;
+    }
+
+    const mode = await storage.detectMode();
+    const offline = mode !== 'file';
+    batchController = new AbortController();
+    const { signal } = batchController;
+
+    els.btnBatchStart.disabled = true;
+    els.btnBatchStart.textContent = '导入中…';
+    els.btnBatchCancel.hidden = false;
+    els.batchFailures.innerHTML = '';
+    els.batchProgress.hidden = true;
+    setImportHint(els.batchStatus, '正在整理曲目…');
+
+    let failures = [];
+    try {
+      const built = await buildBatchQueue(requests, { offline, signal });
+      failures = built.failures;
+      const queue = built.queue;
+
+      if (queue.length === 0) {
+        renderBatchProgress({ done: 0, total: 0, saved: 0, failures });
+        setImportHint(els.batchStatus, '没有可以下载的歌，见下方失败列表', 'error');
+        return;
+      }
+
+      setImportHint(els.batchStatus, `共 ${queue.length} 首要导入，正在获取歌词…`);
+      const { saved } = await runBatchQueue(queue, failures, { signal, total: queue.length });
+      await refreshLibrary();
+
+      if (signal.aborted) {
+        setImportHint(
+          els.batchStatus,
+          `已取消，已入库 ${saved} 首（这些歌已保存在曲库）`,
+          'ok'
+        );
+      } else {
+        const failedCount = failures.length;
+        setImportHint(
+          els.batchStatus,
+          `导入完成：入库 ${saved} 首${failedCount ? `，失败 ${failedCount} 首` : ''}`,
+          failedCount ? 'error' : 'ok'
+        );
+        showToast(`批量导入完成，入库 ${saved} 首`);
+      }
+    } catch (err) {
+      setImportHint(els.batchStatus, err.message || '批量导入失败', 'error');
+    } finally {
+      batchController = null;
+      els.btnBatchStart.disabled = false;
+      els.btnBatchStart.textContent = '开始导入';
+      els.btnBatchCancel.hidden = true;
     }
   }
 
@@ -814,7 +1023,7 @@
 
     els.btnImportLyrics.addEventListener('click', () => {
       els.importModal.showModal();
-      setImportTab('lrclib');
+      setImportTab('batch');
     });
     els.btnCloseImport.addEventListener('click', () => els.importModal.close());
     els.importTabs.forEach((btn) => {
@@ -822,6 +1031,8 @@
     });
     els.lrclibSearchForm.addEventListener('submit', handleLrclibSearch);
     els.neteaseImportForm.addEventListener('submit', handleNeteaseFetch);
+    els.btnBatchStart.addEventListener('click', handleBatchStart);
+    els.btnBatchCancel.addEventListener('click', () => batchController?.abort());
 
     els.btnSample.addEventListener('click', () => {
       currentSongId = null;

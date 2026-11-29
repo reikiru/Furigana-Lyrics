@@ -13,6 +13,8 @@
 - `src/js/api.js`：DeepSeek / OpenAI 兼容流式接口调用（支持中断）
 - `src/js/exporter.js`：高清 Retina Canvas PNG 导出（支持自动换行、宽假名居中与主题底色）
 - `src/js/app.js`：页面状态与交互控制
+- `src/js/lyrics-import.js`：单曲歌词抓取（LRCLIB 与网易云）
+- `src/js/lyrics-batch.js`：批量导入的输入解析与 LRCLIB 匹配
 - `tests/ruby.test.mjs`：核心纯函数单元测试
 - `scripts/build-single.mjs`：可选，构建单文件离线版 `dist/furigana.html`
 
@@ -21,6 +23,21 @@
 1. 双击 `start.command` 在浏览器中打开应用。
 2. 点击右上角「API 设置」填入 API Key（默认兼容 DeepSeek，也支持自定义 Base URL 与模型名）。
 3. 粘贴日语歌词，按 `⌘ + Enter` 或点击「标注假名」开始流式标注。
+
+## 批量导入
+
+点「导入歌词」，默认停在「批量导入」页，一个输入框识别四类内容：
+
+- 歌单链接：`https://music.163.com/playlist?id=3778678`
+- 专辑链接：`https://music.163.com/album?id=2081100`
+- 单曲链接或纯数字 ID：`https://music.163.com/song?id=29724559`
+- 每行一首的清单：`海屿你 - 马也Crabbit`
+
+导入只取纯歌词，标注与翻译仍按需触发，避免一次烧掉大量 token。失败项会连同原因列在进度条下方。
+
+歌单与专辑要先起本地服务（双击 `start.command` 或 `node scripts/serve.mjs`），因为需要绕开浏览器跨域限制。清单与 LRCLIB 搜索在离线单文件版里也能用。
+
+实测参考：200 首歌单约 10 秒取完；网易云未收录版权的歌会失败，可改用清单形式回落到 LRCLIB。
 
 ## 推荐歌词网站
 
