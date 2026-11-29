@@ -8,6 +8,7 @@
     savePrefs,
   } = globalThis.Furigana.config;
   const { createStorageClient, isSameSongLyrics } = globalThis.Furigana.storage;
+  const { searchLrclib, fetchNeteaseLyrics } = globalThis.Furigana.lyricsImport;
   const { fetchModels, annotateLyrics } = globalThis.Furigana.api;
   const { renderLyricsHtml, rubyHtmlToBracketText } = globalThis.Furigana.ruby;
   const { exportRubyPng } = globalThis.Furigana.exporter;
@@ -58,6 +59,21 @@
     songTitle: $('song-title'),
     lyricsInput: $('lyrics-input'),
     charCount: $('char-count'),
+    btnImportLyrics: $('btn-import-lyrics'),
+    importModal: $('import-modal'),
+    btnCloseImport: $('btn-close-import'),
+    importTabs: document.querySelectorAll('[data-import-tab]'),
+    importPanelLrclib: $('import-panel-lrclib'),
+    importPanelNetease: $('import-panel-netease'),
+    lrclibSearchForm: $('lrclib-search-form'),
+    importLrclibQuery: $('import-lrclib-query'),
+    btnLrclibSearch: $('btn-lrclib-search'),
+    lrclibStatus: $('lrclib-status'),
+    lrclibResults: $('lrclib-results'),
+    neteaseImportForm: $('netease-import-form'),
+    importNeteaseInput: $('import-netease-input'),
+    btnNeteaseFetch: $('btn-netease-fetch'),
+    neteaseStatus: $('netease-status'),
     btnSample: $('btn-sample'),
     btnClear: $('btn-clear'),
     optEnableTranslation: $('opt-enable-translation'),
@@ -349,6 +365,130 @@
     const mode = await storage.detectMode();
     els.storageModeBadge.textContent = mode === 'file' ? '本地文件' : '浏览器缓存';
     await refreshLibrary();
+  }
+
+  function setImportTab(tabName) {
+    const isLrclib = tabName !== 'netease';
+    els.importTabs.forEach((btn) => {
+      const active = btn.dataset.importTab === (isLrclib ? 'lrclib' : 'netease');
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-selected', String(active));
+    });
+    els.importPanelLrclib.hidden = !isLrclib;
+    els.importPanelNetease.hidden = isLrclib;
+    if (isLrclib) {
+      els.importLrclibQuery.focus();
+    } else {
+      els.importNeteaseInput.focus();
+    }
+  }
+
+  function formatDuration(sec) {
+    const total = Math.round(Number(sec) || 0);
+    if (!total) return '';
+    const m = Math.floor(total / 60);
+    const s = String(total % 60).padStart(2, '0');
+    return `${m}:${s}`;
+  }
+
+  function applyImportedLyrics({ title, lyrics }) {
+    currentSongId = null;
+    currentSongLyrics = '';
+    currentSongTitle = '';
+    els.songTitle.value = title || '';
+    els.lyricsInput.value = lyrics || '';
+    updateCharCount();
+    renderEmptyOutput();
+    renderLibraryList();
+    els.importModal.close();
+    setStatus(title ? `已导入「${title}」，点击「标注假名」开始处理` : '已导入歌词，点击「标注假名」开始处理', 'ok');
+    showToast(title ? `已导入「${title}」` : '已导入歌词');
+    els.lyricsInput.focus();
+  }
+
+  function setImportHint(el, msg, state = '') {
+    el.textContent = msg;
+    el.className = 'field-hint' + (state ? ` is-${state}` : '');
+  }
+
+  async function handleLrclibSearch(e) {
+    e.preventDefault();
+    const query = els.importLrclibQuery.value.trim();
+    if (!query) {
+      setImportHint(els.lrclibStatus, '请输入歌名或歌手关键词', 'error');
+      els.importLrclibQuery.focus();
+      return;
+    }
+    els.btnLrclibSearch.disabled = true;
+    els.btnLrclibSearch.textContent = '搜索中…';
+    setImportHint(els.lrclibStatus, '正在从 LRCLIB 搜索歌词…');
+    els.lrclibResults.innerHTML = '';
+    try {
+      const items = await searchLrclib(query);
+      if (items.length === 0) {
+        setImportHint(els.lrclibStatus, '未找到带歌词的匹配结果，可尝试换日文原名或加歌手名搜索', 'error');
+        return;
+      }
+      setImportHint(els.lrclibStatus, `找到 ${items.length} 首含歌词结果，点击「导入」即可填入`, 'ok');
+      for (const item of items.slice(0, 15)) {
+        const row = document.createElement('div');
+        row.className = 'import-item';
+        const info = document.createElement('div');
+        info.className = 'import-item-info';
+        const titleEl = document.createElement('div');
+        titleEl.className = 'import-item-title';
+        titleEl.textContent = item.trackName || '未命名';
+        const metaEl = document.createElement('div');
+        metaEl.className = 'import-item-meta';
+        metaEl.textContent = [item.artistName, item.albumName, formatDuration(item.duration)].filter(Boolean).join(' · ');
+        info.appendChild(titleEl);
+        info.appendChild(metaEl);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'text-btn accent';
+        btn.textContent = '导入';
+        btn.addEventListener('click', () => {
+          const displayTitle = item.artistName ? `${item.trackName} - ${item.artistName}` : item.trackName;
+          applyImportedLyrics({ title: displayTitle, lyrics: item.lyrics });
+        });
+        row.appendChild(info);
+        row.appendChild(btn);
+        els.lrclibResults.appendChild(row);
+      }
+    } catch (err) {
+      setImportHint(els.lrclibStatus, err.message || '搜索失败，请检查网络连接', 'error');
+    } finally {
+      els.btnLrclibSearch.disabled = false;
+      els.btnLrclibSearch.textContent = '搜索';
+    }
+  }
+
+  async function handleNeteaseFetch(e) {
+    e.preventDefault();
+    const raw = els.importNeteaseInput.value.trim();
+    if (!raw) {
+      setImportHint(els.neteaseStatus, '请粘贴网易云歌曲分享链接或歌曲 ID', 'error');
+      els.importNeteaseInput.focus();
+      return;
+    }
+    const mode = await storage.detectMode();
+    if (mode !== 'file') {
+      setImportHint(els.neteaseStatus, '网易云导入需通过本地服务（node scripts/serve.mjs）运行以绕过浏览器跨域限制；离线版可使用「搜歌导入 (LRCLIB)」。', 'error');
+      return;
+    }
+    els.btnNeteaseFetch.disabled = true;
+    els.btnNeteaseFetch.textContent = '获取中…';
+    setImportHint(els.neteaseStatus, '正在从网易云音乐获取并清理歌词…');
+    try {
+      const song = await fetchNeteaseLyrics(raw);
+      const displayTitle = song.title && song.artist ? `${song.title} - ${song.artist}` : song.title;
+      applyImportedLyrics({ title: displayTitle, lyrics: song.lyrics });
+    } catch (err) {
+      setImportHint(els.neteaseStatus, err.message || '网易云歌词获取失败', 'error');
+    } finally {
+      els.btnNeteaseFetch.disabled = false;
+      els.btnNeteaseFetch.textContent = '获取';
+    }
   }
 
   function renderEmptyOutput() {
@@ -671,6 +811,17 @@
         if (!activeController) handleAnnotate();
       }
     });
+
+    els.btnImportLyrics.addEventListener('click', () => {
+      els.importModal.showModal();
+      setImportTab('lrclib');
+    });
+    els.btnCloseImport.addEventListener('click', () => els.importModal.close());
+    els.importTabs.forEach((btn) => {
+      btn.addEventListener('click', () => setImportTab(btn.dataset.importTab));
+    });
+    els.lrclibSearchForm.addEventListener('submit', handleLrclibSearch);
+    els.neteaseImportForm.addEventListener('submit', handleNeteaseFetch);
 
     els.btnSample.addEventListener('click', () => {
       currentSongId = null;

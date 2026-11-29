@@ -855,6 +855,113 @@ textarea {
   color: var(--danger);
 }
 
+/* Lyrics Import Modal */
+.import-modal {
+  width: min(560px, calc(100vw - 32px));
+}
+
+.import-tabs {
+  display: flex;
+  gap: 6px;
+  padding: 10px 20px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.import-tab {
+  border: none;
+  background: transparent;
+  padding: 8px 12px;
+  font-size: 0.84rem;
+  color: var(--text-secondary);
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  transition: color 0.14s, border-color 0.14s;
+}
+
+.import-tab:hover {
+  color: var(--text-primary);
+}
+
+.import-tab.is-active {
+  color: var(--accent);
+  font-weight: 600;
+  border-bottom-color: var(--accent);
+}
+
+.import-panel[hidden] {
+  display: none;
+}
+
+.import-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.import-search-row {
+  display: flex;
+  gap: 8px;
+}
+
+.import-search-row input {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  padding: 0 11px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-input);
+  font-size: 0.86rem;
+  outline: none;
+}
+
+.import-search-row input:focus {
+  border-color: var(--accent);
+}
+
+.import-results {
+  max-height: 280px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.import-item {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.import-item-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.import-item-title {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.import-item-meta {
+  margin-top: 2px;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 @media (max-width: 860px) {
   .topbar {
     padding: 14px 16px 8px;

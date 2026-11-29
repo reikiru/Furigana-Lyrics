@@ -9,6 +9,7 @@ const css = [read('src/styles/tokens.css'), read('src/styles/main.css')].join('\
 const js = [
   read('src/js/config.js'),
   read('src/js/storage.js'),
+  read('src/js/lyrics-import.js'),
   read('src/js/ruby.js'),
   read('src/js/api.js'),
   read('src/js/exporter.js'),

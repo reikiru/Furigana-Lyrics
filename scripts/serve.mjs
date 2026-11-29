@@ -3,6 +3,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createFileStore } from './lyrics-store.mjs';
+import { fetchNeteaseSong } from './lyrics-fetcher.mjs';
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -49,6 +50,18 @@ export function createAppServer({ staticDir, dataDir } = {}) {
 
     if (pathname === '/api/health' && method === 'GET') {
       return sendJson(res, 200, { ok: true, storage: 'file' });
+    }
+
+    if (pathname === '/api/import/netease' && method === 'GET') {
+      const songId = url.searchParams.get('id') || '';
+      try {
+        const data = await fetchNeteaseSong(songId);
+        return sendJson(res, 200, data);
+      } catch (err) {
+        const msg = err.message || '网易云歌词获取失败';
+        const status = msg.includes('无效') ? 400 : msg.includes('未找到') ? 404 : 502;
+        return sendJson(res, status, { error: msg });
+      }
     }
 
     if (pathname === '/api/lyrics') {

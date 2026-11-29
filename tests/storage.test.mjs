@@ -51,6 +51,7 @@ test('createStorageClient falls back to localStorage CRUD when backend is unavai
   assert.ok(saved1.id);
   assert.equal(saved1.title, '夢を見たんだ');
 
+  await new Promise((r) => setTimeout(r, 5));
   const saved2 = await client.saveSong({
     title: '第二首',
     lyrics: '風の匂い',

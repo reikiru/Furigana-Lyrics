@@ -22,9 +22,17 @@
 2. 点击右上角「API 设置」填入 API Key（默认兼容 DeepSeek，也支持自定义 Base URL 与模型名）。
 3. 粘贴日语歌词，按 `⌘ + Enter` 或点击「标注假名」开始流式标注。
 
+## 推荐歌词网站
+
+以下网站排版干净、曲库齐全，且允许直接选中复制日文原文（相比 Uta-Net、J-Lyric 等禁用复制的传统日站更适合搭配本工具）：
+
+- [LRCLIB](https://lrclib.net/)：免费开源社区歌词库，无广告、无需登录，纯文本可直接复制（已内置到应用「导入歌词」中）。
+- [UtaTime（歌タイム）](https://www.utatime.com/)：覆盖主流 J-Pop 与动画歌曲，页面清爽，支持直接复制原文。
+- [Vocaloid Lyrics Wiki](https://vocaloidlyrics.miraheze.org/wiki/Vocaloid_Lyrics_Wiki)：VOCALOID 与日系同人曲最全的无广告 Wiki 站，日文栏可直接复制。
+
 ## 运行测试与构建
 
 ```bash
-node --test tests/ruby.test.mjs
+node --test tests/*.test.mjs
 node scripts/build-single.mjs
 ```
