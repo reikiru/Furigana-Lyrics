@@ -488,7 +488,7 @@
     }
     const mode = await storage.detectMode();
     if (mode !== 'file') {
-      setImportHint(els.neteaseStatus, '网易云导入需通过本地服务（node scripts/serve.mjs）运行以绕过浏览器跨域限制；离线版可使用「搜歌导入 (LRCLIB)」。', 'error');
+      setImportHint(els.neteaseStatus, '网易云接口不允许浏览器跨域读取，需要本地服务代发请求：双击 start.command 启动后再试。离线单文件版可用「搜歌导入 (LRCLIB)」。', 'error');
       return;
     }
     els.btnNeteaseFetch.disabled = true;
@@ -567,7 +567,7 @@
       }
       if (request.kind === 'song') {
         if (offline) {
-          failures.push({ label: `歌曲 ${request.id}`, reason: '需要本地服务（node scripts/serve.mjs）' });
+          failures.push({ label: `歌曲 ${request.id}`, reason: '需用 start.command 启动本地服务（浏览器直开 HTML 无法读取网易云接口）' });
           continue;
         }
         add({ kind: 'netease', id: request.id });
@@ -581,7 +581,7 @@
       if (offline) {
         failures.push({
           label: request.kind === 'playlist' ? `歌单 ${request.id}` : `专辑 ${request.id}`,
-          reason: '需要本地服务（node scripts/serve.mjs）',
+          reason: '需用 start.command 启动本地服务（浏览器直开 HTML 无法读取网易云接口）',
         });
         continue;
       }

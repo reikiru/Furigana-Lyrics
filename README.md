@@ -5,7 +5,7 @@
 ## 目录结构
 
 - `index.html`：主页面入口
-- `start.command`：macOS 双击启动脚本（启动本地静态服务并打开浏览器）
+- `start.command`：macOS 双击启动脚本（起 Node 本地服务并打开浏览器，端口被占用时自动换一个）
 - `src/styles/tokens.css`：主题色与排版设计令牌（和纸 / 素白 / 墨夜）
 - `src/styles/main.css`：双栏编辑与阅读预览布局样式
 - `src/js/config.js`：API 与排版偏好配置管理（localStorage）
@@ -20,7 +20,9 @@
 
 ## 使用方式
 
-1. 双击 `start.command` 在浏览器中打开应用。
+1. 双击 `start.command` 启动本地服务并打开浏览器（需要 Node.js）。
+
+   这一步不是可有可无的。网易云接口不返回 CORS 头，浏览器直开的页面读不到它的响应；歌单/专辑导入与曲库落盘都靠本地服务代发。直接双击 `index.html` 或 `dist/furigana.html` 只能用 LRCLIB 搜索与浏览器缓存。
 2. 点击右上角「API 设置」填入 API Key（默认兼容 DeepSeek，也支持自定义 Base URL 与模型名）。
 3. 粘贴日语歌词，按 `⌘ + Enter` 或点击「标注假名」开始流式标注。
 
